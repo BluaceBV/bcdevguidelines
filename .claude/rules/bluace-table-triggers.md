@@ -48,7 +48,7 @@ tableextension 90151 "Sales Invoice Header ABC" extends "Sales Invoice Header"
 codeunit 90152 "Payment Method Subscr. ABC"
 {
     [EventSubscriber(ObjectType::Table, Database::"Payment Method", OnAfterValidateEvent, "Bal. Account No.", false, false)]
-    local procedure CheckOnAfterValidateBalAccountNo(var Rec: Record "Payment Method")
+    local procedure OnAfterValidateBalAccountNo(var Rec: Record "Payment Method")
     begin
         // ...
     end;
@@ -73,11 +73,54 @@ codeunit 90154 "Env. Trigger Subscr. ABC"
     Access = Internal;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Environment Triggers", OnAfterCopyEnvironmentPerCompany, '', false, false)]
-    local procedure DeleteApiTokenOnAfterCopyEnvironmentPerCompany()
+    local procedure OnAfterCopyEnvironmentPerCompany()
     var
         Setup: Record "Setup ABC";
     begin
         Setup.DeleteApiToken();
     end;
 }
+```
+
+## Rule 3: A subscriber procedure has the name of its event
+
+### Intent
+Name an event subscriber procedure exactly like the event it subscribes to, with the same spelling and casing: a subscriber to `OnAfterCopyEnvironmentPerCompany` is `OnAfterCopyEnvironmentPerCompany`. Do not add what the subscriber does or a prefix or suffix to the name. Then a search for the event name finds its subscriber, and a subscriber that already exists is reused instead of a second one being added under another name.
+
+The rule is the same for per-tenant extensions and AppSource apps:
+- The name has no affix. The subscriber is a member of the app's own subscriber codeunit, not of an extension object, so the suffix rules of `bluace-project-context.md`, Rule 2, do not apply to it.
+- Keep the subscriber `local`. Other code does not call it; it calls the table procedure that holds the reaction.
+
+Because the name only says when the code runs, the subscriber's body says what it does: it only calls table or table extension procedures with descriptive names (see `bluace-helper-codeunits.md`), and contains no logic itself.
+
+A subscriber to a field or action event is named after the event without `Event`, followed by the name of the field or action without spaces or special characters. This applies even when the codeunit subscribes to that event for one field or action only.
+- Field events (`OnBeforeValidateEvent`, `OnAfterValidateEvent` of a table or page field): a subscriber to `OnAfterValidateEvent` for field "Bal. Account No." is `OnAfterValidateBalAccountNo`.
+- Action events (`OnBeforeActionEvent`, `OnAfterActionEvent` of a page action): a subscriber to `OnAfterActionEvent` for action `Post` is `OnAfterActionPost`.
+
+A codeunit has one subscriber per event (per field or action for field and action events). When the app must do several things on the same event, that one subscriber calls them all, one after another; do not add a second subscriber with a different name.
+
+### Examples
+
+```al
+// Good example - the subscriber has the name of the event; the called procedures say what happens
+[EventSubscriber(ObjectType::Codeunit, Codeunit::"Environment Triggers", OnAfterCopyEnvironmentPerCompany, '', false, false)]
+local procedure OnAfterCopyEnvironmentPerCompany()
+var
+    Setup: Record "Setup ABC";
+    PaymentLink: Record "Payment Link ABC";
+begin
+    Setup.DeleteApiToken();
+    PaymentLink.DeleteAllLinks();
+end;
+```
+
+```al
+// Bad example (avoid a descriptive name, a prefix or suffix, and a second subscriber to the same event)
+[EventSubscriber(ObjectType::Codeunit, Codeunit::"Environment Triggers", OnAfterCopyEnvironmentPerCompany, '', false, false)]
+local procedure DeleteApiTokenOnAfterCopyEnvironmentPerCompany()
+...
+
+[EventSubscriber(ObjectType::Codeunit, Codeunit::"Environment Triggers", OnAfterCopyEnvironmentPerCompany, '', false, false)]
+local procedure HandleOnAfterCopyEnvironmentPerCompanyABC()
+...
 ```
