@@ -8,12 +8,16 @@ The apps must compile without warnings or infos under the same analyzers and rul
 Use `alc.exe` from the AL extension (`%USERPROFILE%\.vscode\extensions\ms-dynamics-smb.al-<version>\bin`) to get the real diagnostics. The AL MCP `al_build`/`al_compile`/`al_getdiagnostics` results are not reliable in multi-project workspaces: they can report objects of other projects as missing, or return no diagnostics at all.
 
 Pass the same analyzers as `al.codeAnalyzers` in the app's `.vscode/settings.json`; usually:
-- `${CodeCop}`, `${UICop}`, `${PerTenantExtensionCop}` (the `Microsoft.Dynamics.Nav.*Cop.dll` files in the extension's `bin` folder);
+- `${CodeCop}`, `${UICop}` and the cop for the type of app (see below) (the `Microsoft.Dynamics.Nav.*Cop.dll` files in the extension's `bin` folder);
 - `ALCops.ApplicationCop`, `ALCops.Common`, `ALCops.DocumentationCop`, `ALCops.FormattingCop`, `ALCops.LinterCop`, `ALCops.PlatformCop` (`ALCops.*.dll` in the same folder).
 
-Pass the Bluace ruleset with `/ruleset:`. It is referenced by `al.ruleSetPath` in the app's `.vscode/settings.json`; download it to a local file first. Without the ruleset many rules appear that the team has switched off (e.g. PC0037, AC0030, DC0004–DC0010, PTE0012).
+The type of app decides which of the two Microsoft cops is used, never both. Determine it from `idRanges` (or the older `idRange`) in `app.json`:
+- **Per-tenant extension**: all ranges are within 50000..99999. Use `${PerTenantExtensionCop}`, not AppSourceCop: its manifest and ID-range rules do not apply. The app's `AppSourceCop.json` is still kept, because it defines the app's suffix (see `bluace-project-context.md`).
+- **AppSource app**: any range outside 50000..99999 (an ID range assigned by Microsoft). Use `${AppSourceCop}`, not PerTenantExtensionCop: that cop reports every object and field outside 50000..99999 as an error (PTE0001, PTE0002). AppSourceCop reads its settings from `AppSourceCop.json` in the app folder.
 
-Do not use AppSourceCop for these per-tenant extensions: its manifest and ID-range rules do not apply. The app's `AppSourceCop.json` is still kept, because it defines the app's suffix (see `bluace-project-context.md`).
+If `app.json` has no ID ranges, or `al.codeAnalyzers` names the other cop than the ID ranges indicate, ask instead of choosing.
+
+Pass the Bluace ruleset with `/ruleset:`. It is referenced by `al.ruleSetPath` in the app's `.vscode/settings.json`; download it to a local file first. Without the ruleset many rules appear that the team has switched off (e.g. PC0037, AC0030, DC0004–DC0010, PTE0012).
 
 ### Examples
 
@@ -22,12 +26,15 @@ Do not use AppSourceCop for these per-tenant extensions: its manifest and ID-ran
 $project = '<repository>\<app folder>'
 $bin = (Get-ChildItem "$env:USERPROFILE\.vscode\extensions" -Directory -Filter 'ms-dynamics-smb.al-*' | Sort-Object Name | Select-Object -Last 1).FullName + '\bin'
 $alc = (Get-ChildItem $bin -Recurse -Filter alc.exe | Select-Object -First 1).FullName
-$analyzers = @(Get-ChildItem $bin -Recurse -Filter 'Microsoft.Dynamics.Nav.*Cop.dll' | Where-Object Name -match 'CodeCop|UICop|PerTenantExtensionCop' | Select-Object -Expand FullName -Unique)
+$app = Get-Content "$project\app.json" -Raw | ConvertFrom-Json
+$idRanges = @(@($app.idRanges) + @($app.idRange) | Where-Object { $_ })
+if ($idRanges.Count -eq 0) { throw 'app.json has no idRanges: ask whether the app is a per-tenant extension or an AppSource app.' }
+$appTypeCop = if ($idRanges | Where-Object { $_.from -lt 50000 -or $_.to -gt 99999 }) { 'AppSourceCop' } else { 'PerTenantExtensionCop' }
+$analyzers = @(Get-ChildItem $bin -Recurse -Filter 'Microsoft.Dynamics.Nav.*Cop.dll' | Where-Object Name -match "CodeCop|UICop|$appTypeCop" | Select-Object -Expand FullName -Unique)
 $analyzers += 'ApplicationCop','Common','DocumentationCop','FormattingCop','LinterCop','PlatformCop' | ForEach-Object { "$bin\ALCops.$_.dll" }
 $vsSettings = Get-Content "$project\.vscode\settings.json" -Raw   # not strict JSON (trailing commas), so read with a regex
 $ruleset = "$env:TEMP\bluace-ruleset.json"
 Invoke-WebRequest ([regex]::Match($vsSettings, '"al\.ruleSetPath"\s*:\s*"([^"]+)"').Groups[1].Value) -OutFile $ruleset
-$app = Get-Content "$project\app.json" -Raw | ConvertFrom-Json
 & $alc /project:"$project" /packagecachepath:"$project\.alpackages" /out:"$project\$($app.publisher)_$($app.name)_$($app.version).app" `
     @($analyzers | ForEach-Object { "/analyzer:$_" }) /ruleset:"$ruleset"
 ```

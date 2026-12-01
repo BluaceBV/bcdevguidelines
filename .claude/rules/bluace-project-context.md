@@ -13,6 +13,7 @@ Before building, publishing, testing or naming objects, determine these facts fo
 | Test apps | Apps whose `app.json` depends on a test framework app: "Library Assert", "Tests-TestLibraries", "Test Runner" or "Any". All other apps are application apps |
 | Build setup | AL-Go when the repository has a `.AL-Go` folder; otherwise the older setup with `Initialize.ps1`, `settings.json` and `scripts/` |
 | App name, publisher, version, ID range | `app.json` of the app |
+| App type (per-tenant extension or AppSource app) | `idRanges` in `app.json`: all ranges within 50000..99999 is a per-tenant extension, otherwise an AppSource app (see `bluace-compile.md`, Rule 1) |
 | Target BC version | `application` and `platform` in `app.json` |
 | Object name suffix (affix) | `mandatorySuffix` in `AppSourceCop.json` of the app being changed (see Rule 2); otherwise `CRS.ObjectNameSuffix` in that app's `.vscode/settings.json`; otherwise the common suffix of its existing object names |
 | Analyzers and ruleset | `al.codeAnalyzers` and `al.ruleSetPath` in the app's `.vscode/settings.json` |
@@ -34,7 +35,7 @@ The value usually starts with a space (`" ABC"`). Trim it: the suffix is `ABC`.
 - Variables and parameters whose type is an object of another app, such as an object of the app under test in a test app: the object name including its suffix, without spaces: `PaymentLinkABC: Record "Payment Link ABC"`.
 - Variables and parameters in extension objects keep the suffix, like the other members of an extension.
 
-If `AppSourceCop.json` has `mandatoryPrefix` instead, use that as a prefix in the same way. The file is only read for the affix; AppSourceCop is not used as an analyzer (see `bluace-compile.md`).
+If `AppSourceCop.json` has `mandatoryPrefix` instead, use that as a prefix in the same way. For a per-tenant extension the file is only read for the affix, and AppSourceCop is not used as an analyzer; for an AppSource app AppSourceCop is the analyzer and reads its settings from this file (see `bluace-compile.md`, Rule 1).
 
 ## Rule 3: Examples use a fictitious app
 
